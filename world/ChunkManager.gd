@@ -1,5 +1,6 @@
 extends Node3D
 
+const TerrainMesh = preload("res://world/terrain_mesh.gd")
 const CELL_SIZE := 32.0
 const GROUND_COLOR := Color(0.309804, 0.427451, 0.309804)
 const VISUAL_RADIUS := 2
@@ -201,31 +202,7 @@ func _build_terrain(terrain: Dictionary, cell: Vector2i, root: Node3D) -> void:
 	var heights: PackedFloat32Array = terrain.heights
 	var origin: Vector2 = terrain.origin
 
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in hgt:
-		for i in w:
-			var hl := heights[j * w + maxi(i - 1, 0)]
-			var hr := heights[j * w + mini(i + 1, w - 1)]
-			var hu := heights[maxi(j - 1, 0) * w + i]
-			var hd := heights[mini(j + 1, hgt - 1) * w + i]
-			var normal := Vector3(-(hr - hl) / (2.0 * step), 1.0, -(hd - hu) / (2.0 * step))
-			st.set_normal(normal.normalized())
-			st.set_uv(Vector2(float(i) / float(w - 1), float(j) / float(hgt - 1)))
-			st.add_vertex(Vector3(i * step, heights[j * w + i], j * step))
-	for j in hgt - 1:
-		for i in w - 1:
-			var a := j * w + i
-			var b := a + 1
-			var c := a + w
-			var d := c + 1
-			st.add_index(a)
-			st.add_index(b)
-			st.add_index(c)
-			st.add_index(b)
-			st.add_index(d)
-			st.add_index(c)
-	var array_mesh := st.commit()
+	var array_mesh := TerrainMesh.build(heights, w, hgt, step)
 
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.mesh = array_mesh
