@@ -9,6 +9,7 @@ const INTERP_TICKS := 2.0
 const MAX_FRAMES := 90
 
 var player_id: String = ""
+var username: String = ""
 var tick: int = 0
 var tick_rate: int = 30
 var movement: Dictionary = {}
@@ -22,6 +23,7 @@ var _frames: Array = []
 
 func reset() -> void:
 	player_id = ""
+	username = ""
 	tick = 0
 	movement = {}
 	cells.clear()
@@ -34,6 +36,7 @@ func reset() -> void:
 func apply_welcome(data: Dictionary) -> void:
 	reset()
 	player_id = str(data.get("player_id", ""))
+	username = str(data.get("username", ""))
 	tick = int(data.get("tick", 0))
 	tick_rate = int(data.get("tick_rate", 30))
 	movement = data.get("movement", {})

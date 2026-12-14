@@ -238,7 +238,7 @@ func _add_npc(node: Node3D, cells: Dictionary, npcs_by_cell: Dictionary) -> void
 		if child is Marker3D:
 			path.append(_vec((child as Marker3D).global_position))
 
-	var entry := {"id": npc_id, "pos": _vec(pos)}
+	var entry := {"id": npc_id, "pos": _vec(pos), "scene": str(node.get_meta("model", ""))}
 	if path.size() >= 2:
 		entry["path"] = path
 	_append_to(npcs_by_cell, cell, entry)

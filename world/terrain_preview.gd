@@ -3,8 +3,11 @@ extends Node3D
 
 const TerrainMesh = preload("res://world/terrain_mesh.gd")
 const GROUND_COLOR := Color(0.309804, 0.427451, 0.309804)
+const CELL_SIZE := 32.0
+const GRID_COLOR := Color(1.0, 0.75, 0.2)
 
 var _preview: MeshInstance3D
+var _grid: MeshInstance3D
 var _signature := ""
 var _timer := 0.0
 
@@ -60,3 +63,43 @@ func _rebuild() -> void:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_preview.material_override = mat
 	_preview.mesh = TerrainMesh.build(heights, w, hgt, step)
+
+	_build_grid(heights, w, hgt, step)
+
+func _build_grid(heights: PackedFloat32Array, w: int, hgt: int, step: float) -> void:
+	if _grid == null:
+		_grid = MeshInstance3D.new()
+		_grid.name = "TerrainGrid"
+		add_child(_grid)
+
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = GRID_COLOR
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_grid.material_override = gmat
+
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+
+	var wx0 := global_position.x
+	var wz0 := global_position.z
+	var wx1 := wx0 + float(w - 1) * step
+	var wz1 := wz0 + float(hgt - 1) * step
+
+	var x := ceilf(wx0 / CELL_SIZE) * CELL_SIZE
+	while x <= wx1 + 0.001:
+		var i: int = clampi(int(round((x - wx0) / step)), 0, w - 1)
+		for j in hgt - 1:
+			im.surface_add_vertex(Vector3((x - wx0), heights[j * w + i] + 0.05, j * step))
+			im.surface_add_vertex(Vector3((x - wx0), heights[(j + 1) * w + i] + 0.05, (j + 1) * step))
+		x += CELL_SIZE
+
+	var z := ceilf(wz0 / CELL_SIZE) * CELL_SIZE
+	while z <= wz1 + 0.001:
+		var j2: int = clampi(int(round((z - wz0) / step)), 0, hgt - 1)
+		for i2 in w - 1:
+			im.surface_add_vertex(Vector3(i2 * step, heights[j2 * w + i2] + 0.05, z - wz0))
+			im.surface_add_vertex(Vector3((i2 + 1) * step, heights[j2 * w + i2 + 1] + 0.05, z - wz0))
+		z += CELL_SIZE
+
+	im.surface_end()
+	_grid.mesh = im

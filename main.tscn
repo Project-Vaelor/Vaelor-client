@@ -3,8 +3,8 @@
 [ext_resource type="Script" uid="uid://cqcxbj8god4xn" path="res://main.gd" id="1_lquwl"]
 [ext_resource type="Script" uid="uid://dwyr2ip7q4jqb" path="res://player/player.gd" id="1_player"]
 [ext_resource type="Script" uid="uid://dnuqwj5iqjyfe" path="res://player/camera_rig.gd" id="2_camera"]
+[ext_resource type="Script" uid="uid://dd6r6o581upfb" path="res://world/ChunkManager.gd" id="3_chunks"]
 [ext_resource type="PackedScene" uid="uid://ryxy41vyx2e0" path="res://hud/hud.tscn" id="4_1bvp3"]
-[ext_resource type="Script" path="res://world/ChunkManager.gd" id="3_chunks"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.219608, 0.388235, 0.690196, 1)
@@ -33,40 +33,41 @@ height = 1.8
 albedo_color = Color(0.360784, 0.501961, 0.94902, 1)
 roughness = 0.4
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node3D" unique_id=382227479]
 script = ExtResource("1_lquwl")
 
-[node name="CanvasLayer" parent="." instance=ExtResource("4_1bvp3")]
+[node name="CanvasLayer" parent="." unique_id=432506118 instance=ExtResource("4_1bvp3")]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1802152711]
 environment = SubResource("Environment_main")
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1265680903]
 transform = Transform3D(-0.8703071, 0.3557294, -0.3406204, -0.11044401, 0.533025, 0.8388602, 0.4799664, 0.7676855, -0.42460728, -2.2063923, 6.958169, -0.95169544)
 light_energy = 0.25
 shadow_enabled = true
 
-[node name="ChunkManager" type="Node3D" parent="."]
+[node name="ChunkManager" type="Node3D" parent="." unique_id=1101080932]
 script = ExtResource("3_chunks")
 
-[node name="Player" type="CharacterBody3D" parent="."]
+[node name="Player" type="CharacterBody3D" parent="." unique_id=449259290]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 4.920862)
 script = ExtResource("1_player")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=80330047]
 shape = SubResource("CapsuleShape3D_player")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Player"]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Player" unique_id=376907187]
 mesh = SubResource("CapsuleMesh_player")
 surface_material_override/0 = SubResource("StandardMaterial3D_player")
 
-[node name="CameraPivot" type="Node3D" parent="Player"]
+[node name="CameraPivot" type="Node3D" parent="Player" unique_id=1695958392]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
 script = ExtResource("2_camera")
+zoom_smooth = 8.0
 
-[node name="SpringArm3D" type="SpringArm3D" parent="Player/CameraPivot"]
+[node name="SpringArm3D" type="SpringArm3D" parent="Player/CameraPivot" unique_id=1537124444]
 spring_length = 4.0
 margin = 0.2
 
-[node name="Camera3D" type="Camera3D" parent="Player/CameraPivot/SpringArm3D"]
+[node name="Camera3D" type="Camera3D" parent="Player/CameraPivot/SpringArm3D" unique_id=246115192]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)

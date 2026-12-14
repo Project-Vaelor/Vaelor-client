@@ -1,6 +1,12 @@
 extends Node3D
 
 const REMOTE_SCENE := preload("res://assets/remote_player.tscn")
+const REMOTE_SCRIPT := preload("res://assets/remote_player.gd")
+const ROLE_COLORS := {
+	1: Color(1.0, 1.0, 1.0),
+	2: Color(0.45, 0.72, 1.0),
+	3: Color(1.0, 0.82, 0.25),
+}
 
 @onready var hud: CanvasLayer = $CanvasLayer
 @onready var player = $Player
@@ -12,7 +18,7 @@ func _ready() -> void:
 	GameState.entities_changed.connect(_sync_entities)
 	GameState.cells_changed.connect(_refresh_chunks)
 	GameState.local_updated.connect(player.apply_server_state)
-	hud.show_text("Player: %s" % GameState.player_id)
+	hud.show_text("Player: %s" % GameState.username)
 
 	var center := _player_cell()
 	for dx in range(-1, 2):
@@ -65,11 +71,82 @@ func _sync_entities() -> void:
 
 	for key in wanted:
 		if not _remote_nodes.has(key):
-			var node := REMOTE_SCENE.instantiate()
+			var node := _create_remote_node(key)
 			node.name = key.replace(":", "_")
 			add_child(node)
 			_remote_nodes[key] = node
 			node.position = _entity_spawn_pos(key)
+
+func _create_remote_node(key: String) -> Node3D:
+	if key.begins_with("p:"):
+		var node: Node3D = REMOTE_SCENE.instantiate()
+		var ent = GameState.players.get(key.substr(2))
+		if ent != null:
+			node.add_child(_make_nameplate(ent))
+		return node
+
+	if key.begins_with("n:"):
+		var ent = GameState.npcs.get(key.substr(2))
+		if ent != null:
+			var scene_path := str(ent.get("scene", ""))
+			if scene_path != "" and ResourceLoader.exists(scene_path):
+				var packed := load(scene_path) as PackedScene
+				if packed != null:
+					var model := packed.instantiate()
+					if model is Node3D:
+						_disable_collisions(model)
+						_align_model_feet(model)
+						var wrapper := Node3D.new()
+						wrapper.set_script(REMOTE_SCRIPT)
+						wrapper.add_child(model)
+						return wrapper
+					model.queue_free()
+	return REMOTE_SCENE.instantiate()
+
+func _make_nameplate(ent: Dictionary) -> Label3D:
+	var level := int(ent.get("access_level", 1))
+	var role := str(ent.get("role", "player"))
+	var color: Color = ROLE_COLORS.get(level, ROLE_COLORS[1])
+	var label := Label3D.new()
+	label.text = "[%s] %s" % [role, str(ent.get("username", ""))]
+	label.modulate = color
+	label.outline_modulate = Color(0.0, 0.0, 0.0, 1.0)
+	label.outline_size = 12
+	label.font_size = 48
+	label.pixel_size = 0.005
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.position = Vector3(0.0, 1.25, 0.0)
+	return label
+
+func _align_model_feet(model: Node3D) -> void:
+	var bounds := []
+	_collect_model_bounds(model, model.transform, bounds)
+	if bounds.is_empty():
+		return
+	var box: AABB = bounds[0]
+	var half_height: float = REMOTE_SCRIPT.CAPSULE_HALF_HEIGHT
+	model.position.y -= box.position.y + half_height
+
+func _collect_model_bounds(node: Node, xf: Transform3D, bounds: Array) -> void:
+	if node is MeshInstance3D and node.mesh != null:
+		var box: AABB = xf * node.mesh.get_aabb()
+		if bounds.is_empty():
+			bounds.append(box)
+		else:
+			bounds[0] = (bounds[0] as AABB).merge(box)
+	for child in node.get_children():
+		var child_xf := xf
+		if child is Node3D:
+			child_xf = xf * child.transform
+		_collect_model_bounds(child, child_xf, bounds)
+
+func _disable_collisions(node: Node) -> void:
+	if node is CollisionObject3D:
+		node.collision_layer = 0
+		node.collision_mask = 0
+	for child in node.get_children():
+		_disable_collisions(child)
 
 func _entity_spawn_pos(key: String) -> Vector3:
 	var id := key.substr(2)
@@ -82,10 +159,10 @@ func _entity_spawn_pos(key: String) -> Vector3:
 		return Vector3.ZERO
 	return Vector3(float(ent.x), float(ent.y), float(ent.z))
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var rt: float = GameState.render_tick()
 	for key in _remote_nodes:
 		var sample: Dictionary = GameState.sample(key, rt)
 		if sample.is_empty():
 			continue
-		_remote_nodes[key].set_interpolated(sample.p, sample.yaw)
+		_remote_nodes[key].set_interpolated(sample.p, sample.yaw, delta)

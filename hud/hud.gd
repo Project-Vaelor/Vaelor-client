@@ -16,7 +16,7 @@ func show_text(text: String):
 	label.visible = true
 
 func chat_log(payload: Dictionary):
-	chatlog.append_text("\n [%s] %s" % [payload.get("player_id", "?"), payload.get("text", "")])
+	chatlog.append_text("\n [%s]/[%s] %s" % [payload.get("role", ""), payload.get("username", "?"), payload.get("text", "")])
 
 func _on_interact_success(payload: Dictionary):
 	chatlog.append_text("\nСервер: %s" % payload.get("message", ""))
