@@ -1,52 +1,76 @@
 extends Node
 
-var _websocket: WebSocketPeer
-var _connected: bool = false
+signal connected
+signal disconnected(reason: String)
+signal message(packet: Dictionary)
 
-var _warned := {}
+const CONNECT_TIMEOUT := 5.0
+
+var _websocket: WebSocketPeer
+var _state: int = 0
+var _connect_time: float = 0.0
 
 func _ready() -> void:
-	_websocket = WebSocketPeer.new()
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func connect_to_server() -> void:
+	close()
+	_websocket = WebSocketPeer.new()
 	_websocket.handshake_headers = PackedStringArray(
 		["Authorization: " + ApiClient.token]
 	)
-	_websocket.connect_to_url("ws://" + Settings.server_url + "/ws")
+	var err := _websocket.connect_to_url("ws://" + Settings.server_url + "/ws")
+	if err != OK:
+		_state = 3
+		disconnected.emit("Не удалось начать подключение")
+		return
+	_state = 1
+	_connect_time = Time.get_ticks_msec() / 1000.0
 
-func _process(_delta: float) -> void:
-	if not _websocket: return
-	_websocket.poll()
-
-	var _state = _websocket.get_ready_state()
-	if _state == WebSocketPeer.STATE_OPEN:
-		if not _connected:
-			_connected = true
-			print("Подключено к серверу")
-
-		while _websocket.get_available_packet_count() > 0:
-			#TODO: Сделать реконект
-			var _data = JSON.parse_string(_websocket.get_packet().get_string_from_utf8())
-			if typeof(_data) != TYPE_DICTIONARY: continue
-
-			var _msg_type = _data.get("type", "")
-
-			if not EventBus.has_signal(_msg_type):
-				if not _warned.has(_msg_type):
-					_warned[_msg_type] = true
-					push_warning("неизвестный тип сообщения: %s" % _msg_type)
-				continue
-
-			EventBus.emit_signal(_msg_type, _data)
-
-	elif _state == WebSocketPeer.STATE_CLOSED:
-		if _connected:
-			print("Соединение закрыто")
-			_connected = false
+func close() -> void:
+	if _websocket:
+		_websocket.close()
+	_websocket = null
+	_state = 0
 
 func is_online() -> bool:
-	return _connected
+	return _state == 2
 
 func send(message: Dictionary) -> void:
-	if _connected:
-		_websocket.send_text(JSON.stringify(message))
+	if _state != 2 or _websocket == null:
+		return
+	_websocket.send_text(JSON.stringify(message))
+
+func _process(_delta: float) -> void:
+	if _websocket == null:
+		return
+
+	_websocket.poll()
+	var ws_state := _websocket.get_ready_state()
+
+	if ws_state == WebSocketPeer.STATE_OPEN:
+		if _state != 2:
+			_state = 2
+			connected.emit()
+
+		while _websocket.get_available_packet_count() > 0:
+			var text := _websocket.get_packet().get_string_from_utf8()
+			var data = JSON.parse_string(text)
+			if typeof(data) != TYPE_DICTIONARY:
+				continue
+			message.emit(data)
+
+	elif ws_state == WebSocketPeer.STATE_CLOSED:
+		var prev := _state
+		_state = 3
+		_websocket = null
+		if prev == 1:
+			disconnected.emit("Не удалось подключиться к серверу")
+		elif prev == 2:
+			disconnected.emit("Соединение потеряно")
+
+	elif _state == 1 and Time.get_ticks_msec() / 1000.0 - _connect_time > CONNECT_TIMEOUT:
+		_state = 3
+		_websocket.close()
+		_websocket = null
+		disconnected.emit("Сервер не отвечает")

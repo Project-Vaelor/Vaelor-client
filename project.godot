@@ -23,6 +23,8 @@ Network="*uid://7a7gfvpbafap"
 EventBus="*uid://bgrhqwcjh1ry5"
 ApiClient="*uid://bgkyeif6qm04m"
 Settings="*uid://c2jqopdm0y06a"
+GameState="*res://state/GameState.gd"
+GameFlow="*res://state/GameFlow.gd"
 
 [display]
 

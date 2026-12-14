@@ -2,13 +2,33 @@ extends Control
 
 @onready var username_input: LineEdit = $Username
 @onready var password_input: LineEdit = $Password
+@onready var status_label: Label = get_node_or_null("Status")
+@onready var play_button: Button = $Button
+
+func _ready() -> void:
+	if GameFlow.last_error != "":
+		_show_status(GameFlow.last_error)
+		GameFlow.last_error = ""
+	elif status_label:
+		status_label.text = ""
 
 func _on_play_button_pressed() -> void:
-	var _username: String = username_input.text
-	var _password: String = password_input.text
+	if GameFlow.state == GameFlow.State.CONNECTING:
+		return
+	if play_button:
+		play_button.disabled = true
+	_show_status("Вход...")
 
-	var _data = await ApiClient.login(_username, _password)
-	if _data.has("error"):
-		return push_error("Не могу зайти!")
+	var data = await ApiClient.login(username_input.text, password_input.text)
+	if data.get("status") != "success":
+		_show_status("Неверный логин или пароль")
+		if play_button:
+			play_button.disabled = false
+		return
 
-	get_tree().change_scene_to_file("res://main.tscn")
+	_show_status("Подключение...")
+	GameFlow.start_session()
+
+func _show_status(text: String) -> void:
+	if status_label:
+		status_label.text = text

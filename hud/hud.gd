@@ -7,6 +7,8 @@ extends CanvasLayer
 
 func _ready() -> void:
 	EventBus.chat_message.connect(chat_log)
+	EventBus.interact_success.connect(_on_interact_success)
+	EventBus.interact_error.connect(_on_interact_error)
 	chatinput.text_submitted.connect(send_chat_msg)
 
 func show_text(text: String):
@@ -14,7 +16,15 @@ func show_text(text: String):
 	label.visible = true
 
 func chat_log(payload: Dictionary):
-	chatlog.append_text("\n [%s] %s" % [payload.player_id, payload.text])
+	chatlog.append_text("\n [%s] %s" % [payload.get("player_id", "?"), payload.get("text", "")])
+
+func _on_interact_success(payload: Dictionary):
+	chatlog.append_text("\nСервер: %s" % payload.get("message", ""))
+
+func _on_interact_error(payload: Dictionary):
+	var owner_id := str(payload.get("player_id", ""))
+	if owner_id == "" or owner_id == GameState.player_id:
+		chatlog.append_text("\nСервер: %s" % payload.get("message", ""))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept") and not chatinput.has_focus():
@@ -27,7 +37,5 @@ func send_chat_msg(msg: String) -> void:
 		chatinput.clear()
 		return
 
-	var _data = {"type": "chat_message", "player_id": ApiClient.token, "text": msg}
-	chat_log(_data)
-	Network.send(_data)
+	Network.send({"type": "chat_message", "text": msg})
 	chatinput.clear()
