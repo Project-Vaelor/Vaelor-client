@@ -5,6 +5,8 @@ extends CanvasLayer
 @onready var chatlog: RichTextLabel = $RichTextLabel
 @onready var chatinput: LineEdit = $LineEdit
 
+var _input_enabled: bool = true
+
 func _ready() -> void:
 	EventBus.chat_message.connect(chat_log)
 	EventBus.interact_success.connect(_on_interact_success)
@@ -26,7 +28,14 @@ func _on_interact_error(payload: Dictionary):
 	if owner_id == "" or owner_id == GameState.player_id:
 		chatlog.append_text("\nСервер: %s" % payload.get("message", ""))
 
+func set_input_enabled(value: bool) -> void:
+	_input_enabled = value
+	if not value and chatinput.has_focus():
+		chatinput.release_focus()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if not _input_enabled:
+		return
 	if event.is_action_pressed("ui_accept") and not chatinput.has_focus():
 		chatinput.grab_focus()
 		get_viewport().set_input_as_handled()

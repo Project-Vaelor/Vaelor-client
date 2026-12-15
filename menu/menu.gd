@@ -26,8 +26,8 @@ func _on_play_button_pressed() -> void:
 			play_button.disabled = false
 		return
 
-	_show_status("Подключение...")
-	GameFlow.start_session()
+	_show_status("Загрузка персонажей...")
+	GameFlow.go_to_character_select()
 
 func _show_status(text: String) -> void:
 	if status_label:

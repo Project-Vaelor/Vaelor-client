@@ -16,6 +16,12 @@ func loaded_cells() -> Array:
 func has_cell(cell: Vector2i) -> bool:
 	return _cells.has(cell)
 
+func is_pending(cell: Vector2i) -> bool:
+	return _loading.has(cell)
+
+func is_missing(cell: Vector2i) -> bool:
+	return _missing.has(cell)
+
 func cell_size() -> float:
 	return CELL_SIZE
 

@@ -2,7 +2,7 @@ const PLAYER_RADIUS := 0.4
 const PLAYER_HALF_HEIGHT := 0.9
 const STEP_EPS := 0.05
 const SUPPORT_MARGIN := 0.3
-const SNAP_TOL := 0.2
+const SNAP_TOL := 0.02
 
 static func step(state: Dictionary, intent: Dictionary, geo, params: Dictionary, dt: float) -> Dictionary:
 	var pos: Vector3 = state.pos
@@ -59,7 +59,8 @@ static func step(state: Dictionary, intent: Dictionary, geo, params: Dictionary,
 		var support := NAN
 		if not is_nan(height):
 			support = height
-		var prop_support := _support_height(ny, nx, nz, colliders)
+		var prev_feet := pos.y - PLAYER_HALF_HEIGHT
+		var prop_support := _support_height(ny, nx, nz, colliders, prev_feet)
 		if not is_nan(prop_support):
 			support = prop_support if is_nan(support) else maxf(support, prop_support)
 
@@ -125,11 +126,23 @@ static func _resolve_horizontal(nx: float, ny: float, nz: float, colliders: Arra
 				var px := hx - absf(dx)
 				var pz := hz - absf(dz)
 				if px < pz:
-					nx = bx + (hx if dx >= 0.0 else -hx)
-					vel.x = 0.0
+					if dx >= 0.0:
+						nx = bx + hx
+						if vel.x < 0.0:
+							vel.x = 0.0
+					else:
+						nx = bx - hx
+						if vel.x > 0.0:
+							vel.x = 0.0
 				else:
-					nz = bz + (hz if dz >= 0.0 else -hz)
-					vel.z = 0.0
+					if dz >= 0.0:
+						nz = bz + hz
+						if vel.z < 0.0:
+							vel.z = 0.0
+					else:
+						nz = bz - hz
+						if vel.z > 0.0:
+							vel.z = 0.0
 		else:
 			var dx2 := nx - bx
 			var dz2 := nz - bz
@@ -150,8 +163,7 @@ static func _resolve_horizontal(nx: float, ny: float, nz: float, colliders: Arra
 
 	return [nx, nz]
 
-static func _support_height(ny: float, nx: float, nz: float, colliders: Array) -> float:
-	var feet := ny - PLAYER_HALF_HEIGHT
+static func _support_height(ny: float, nx: float, nz: float, colliders: Array, prev_feet: float) -> float:
 	var best := NAN
 	for collider in colliders:
 		var bounds := _collider_bounds(collider)
@@ -162,7 +174,7 @@ static func _support_height(ny: float, nx: float, nz: float, colliders: Array) -
 		var half_y: float = bounds[4]
 		var half_z: float = bounds[5]
 		var top := by + half_y
-		if feet < top - SNAP_TOL:
+		if prev_feet < top - SNAP_TOL:
 			continue
 		var dx := nx - bx
 		var dz := nz - bz

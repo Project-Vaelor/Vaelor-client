@@ -2,24 +2,48 @@ extends Node
 
 signal state_changed(new_state: int)
 
-enum State { MENU, CONNECTING, IN_GAME }
+enum State { MENU, CHARACTER_SELECT, CONNECTING, IN_GAME }
 
 var state: int = State.MENU
 var last_error: String = ""
+var character_id: String = ""
+var character_name: String = ""
 
 func _ready() -> void:
 	Network.disconnected.connect(_on_network_disconnected)
 	Network.message.connect(_on_network_message)
 
-func start_session() -> void:
+func go_to_character_select() -> void:
+	last_error = ""
+	state = State.CHARACTER_SELECT
+	state_changed.emit(state)
+	get_tree().change_scene_to_file("res://character_select/character_select.tscn")
+
+func start_session(char_id: String, char_name: String) -> void:
+	character_id = char_id
+	character_name = char_name
 	last_error = ""
 	state = State.CONNECTING
 	state_changed.emit(state)
 	Network.connect_to_server()
+	if state == State.CONNECTING:
+		get_tree().change_scene_to_file("res://loading/loading_screen.tscn")
+
+func drop_to_character_select(reason: String) -> void:
+	Network.close()
+	GameState.reset()
+	character_id = ""
+	character_name = ""
+	last_error = reason
+	state = State.CHARACTER_SELECT
+	state_changed.emit(state)
+	get_tree().change_scene_to_file("res://character_select/character_select.tscn")
 
 func drop_to_menu(reason: String) -> void:
 	Network.close()
 	GameState.reset()
+	character_id = ""
+	character_name = ""
 	last_error = reason
 	state = State.MENU
 	state_changed.emit(state)
@@ -48,7 +72,10 @@ func _enter_game() -> void:
 	get_tree().change_scene_to_file("res://main.tscn")
 
 func _on_network_disconnected(reason: String) -> void:
-	drop_to_menu(reason)
+	if ApiClient.token != "":
+		drop_to_character_select(reason)
+	else:
+		drop_to_menu(reason)
 
 func _dispatch_events(events) -> void:
 	if events == null:

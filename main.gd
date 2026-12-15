@@ -9,25 +9,30 @@ const ROLE_COLORS := {
 }
 
 @onready var hud: CanvasLayer = $CanvasLayer
+@onready var loading = $LoadingLayer/LoadingScreen
+@onready var pause_menu = $PauseMenu
 @onready var player = $Player
 @onready var chunk_manager = $ChunkManager
 
 var _remote_nodes := {}
 
 func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	GameState.entities_changed.connect(_sync_entities)
 	GameState.cells_changed.connect(_refresh_chunks)
 	GameState.local_updated.connect(player.apply_server_state)
+	pause_menu.opened_changed.connect(_on_pause_opened)
 	hud.show_text("Player: %s" % GameState.username)
+	loading.set_character(GameState.username)
+	loading.set_status("Загрузка мира...")
 
-	var center := _player_cell()
-	for dx in range(-1, 2):
-		for dz in range(-1, 2):
-			await chunk_manager.load_cell(center + Vector2i(dx, dz))
+	await _load_around_player()
 
 	player.setup(chunk_manager)
 	_sync_entities()
 	_refresh_chunks()
+	pause_menu.enable()
+	loading.close()
 
 func _exit_tree() -> void:
 	if GameState.entities_changed.is_connected(_sync_entities):
@@ -36,12 +41,43 @@ func _exit_tree() -> void:
 		GameState.cells_changed.disconnect(_refresh_chunks)
 	if GameState.local_updated.is_connected(player.apply_server_state):
 		GameState.local_updated.disconnect(player.apply_server_state)
+	if pause_menu.opened_changed.is_connected(_on_pause_opened):
+		pause_menu.opened_changed.disconnect(_on_pause_opened)
+
+func _on_pause_opened(is_open: bool) -> void:
+	player.set_controls_enabled(not is_open)
+	hud.set_input_enabled(not is_open)
 
 func _player_cell() -> Vector2i:
 	var own = GameState.players.get(GameState.player_id)
 	if own == null:
 		return Vector2i(1 << 30, 1 << 30)
 	return chunk_manager.cell_of(float(own.x), float(own.z))
+
+func _load_around_player() -> void:
+	var center := _player_cell()
+	if center.x > (1 << 29):
+		return
+	var radius: int = chunk_manager.VISUAL_RADIUS
+	var cells: Array[Vector2i] = []
+	for dx in range(-radius, radius + 1):
+		for dz in range(-radius, radius + 1):
+			cells.append(center + Vector2i(dx, dz))
+	var total := cells.size()
+	loading.set_progress(0, total)
+	for cell in cells:
+		chunk_manager.load_cell(cell)
+	var deadline := Time.get_ticks_msec() + 15000
+	while true:
+		var pending := 0
+		for cell in cells:
+			if chunk_manager.is_pending(cell):
+				pending += 1
+		var done := total - pending
+		loading.set_progress(done, total)
+		if pending == 0 or Time.get_ticks_msec() > deadline:
+			break
+		await get_tree().process_frame
 
 func _refresh_chunks() -> void:
 	var center := _player_cell()

@@ -16,9 +16,10 @@ func _ready() -> void:
 func connect_to_server() -> void:
 	close()
 	_websocket = WebSocketPeer.new()
-	_websocket.handshake_headers = PackedStringArray(
-		["Authorization: " + ApiClient.token]
-	)
+	var headers := ["Authorization: " + ApiClient.token]
+	if GameFlow.character_id != "":
+		headers.append("X-Character-Id: " + GameFlow.character_id)
+	_websocket.handshake_headers = PackedStringArray(headers)
 	var err := _websocket.connect_to_url("ws://" + Settings.server_url + "/ws")
 	if err != OK:
 		_state = 3

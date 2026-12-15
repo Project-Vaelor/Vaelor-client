@@ -23,6 +23,13 @@ var _seq: int = 0
 var _accum: float = 0.0
 var _jump_latch: bool = false
 var _enabled: bool = false
+var _controls_enabled: bool = true
+var _visual_offset := Vector3.ZERO
+
+func set_controls_enabled(value: bool) -> void:
+	_controls_enabled = value
+	if not value:
+		_jump_latch = false
 
 func setup(world) -> void:
 	_world = world
@@ -33,6 +40,7 @@ func setup(world) -> void:
 		_state.pos = global_position
 	_prev_pos = _state.pos
 	_prev_yaw = float(_state.yaw)
+	_visual_offset = Vector3.ZERO
 	global_position = _state.pos
 	_enabled = true
 
@@ -56,7 +64,7 @@ func _is_text_input_focused() -> bool:
 	return focus_owner is LineEdit or focus_owner is TextEdit
 
 func _physics_process(delta: float) -> void:
-	if not _enabled:
+	if not _enabled or not _controls_enabled:
 		return
 
 	if not _is_text_input_focused() and Input.is_action_just_pressed("jump"):
@@ -101,11 +109,13 @@ func _input_dir() -> Vector2:
 		direction = direction.normalized()
 	return Vector2(direction.x, direction.z)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not _enabled:
 		return
 	var alpha := clampf(_accum / _step_dt(), 0.0, 1.0)
-	global_position = _prev_pos.lerp(_state.pos, alpha)
+	var rendered: Vector3 = (_prev_pos as Vector3).lerp(_state.pos, alpha) + _visual_offset
+	_visual_offset = _visual_offset.lerp(Vector3.ZERO, clampf(14.0 * delta, 0.0, 1.0))
+	global_position = rendered
 	if _mesh:
 		_mesh.rotation.y = lerp_angle(_prev_yaw, float(_state.yaw), alpha)
 
@@ -121,13 +131,20 @@ func apply_server_state(ent: Dictionary) -> void:
 	for intent in _pending:
 		predicted = MovementModel.step(predicted, intent, _world, _params(), _step_dt())
 
-	var error := (_state.pos as Vector3).distance_to(predicted.pos as Vector3)
-	if error > TELEPORT_DISTANCE:
+	var old_pos: Vector3 = _state.pos
+	var new_pos: Vector3 = predicted.pos
+	var correction := new_pos - old_pos
+	if correction.length() > TELEPORT_DISTANCE:
 		_state = predicted
-		_prev_pos = _state.pos
+		_prev_pos = new_pos
 		_prev_yaw = float(_state.yaw)
-		global_position = _state.pos
-	elif error > RECONCILE_THRESHOLD:
+		_visual_offset = Vector3.ZERO
+		global_position = new_pos
+	elif correction.length() > 0.0001:
+		# Keep the rendered position continuous, then smoothly absorb
+		# the correction over the next few frames instead of snapping.
+		var alpha := clampf(_accum / _step_dt(), 0.0, 1.0)
+		_visual_offset -= correction * alpha
 		_state = predicted
 
 func _state_from_server(ent: Dictionary) -> Dictionary:
@@ -139,7 +156,7 @@ func _state_from_server(ent: Dictionary) -> Dictionary:
 	}
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _enabled:
+	if not _enabled or not _controls_enabled:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_try_interact(event.position)

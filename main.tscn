@@ -5,6 +5,8 @@
 [ext_resource type="Script" uid="uid://dnuqwj5iqjyfe" path="res://player/camera_rig.gd" id="2_camera"]
 [ext_resource type="Script" uid="uid://dd6r6o581upfb" path="res://world/ChunkManager.gd" id="3_chunks"]
 [ext_resource type="PackedScene" uid="uid://ryxy41vyx2e0" path="res://hud/hud.tscn" id="4_1bvp3"]
+[ext_resource type="PackedScene" path="res://loading/loading_screen.tscn" id="5_loading"]
+[ext_resource type="PackedScene" path="res://pause_menu/pause_menu.tscn" id="6_pause"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.219608, 0.388235, 0.690196, 1)
@@ -37,6 +39,13 @@ roughness = 0.4
 script = ExtResource("1_lquwl")
 
 [node name="CanvasLayer" parent="." unique_id=432506118 instance=ExtResource("4_1bvp3")]
+
+[node name="LoadingLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="LoadingScreen" parent="LoadingLayer" instance=ExtResource("5_loading")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("6_pause")]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1802152711]
 environment = SubResource("Environment_main")
