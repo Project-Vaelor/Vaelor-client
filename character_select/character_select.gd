@@ -171,5 +171,6 @@ func _on_play_pressed() -> void:
 func _on_logout_pressed() -> void:
 	if _busy:
 		return
-	ApiClient.logout()
+	_set_status("Выход...")
+	await ApiClient.logout()
 	GameFlow.drop_to_menu("")

@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://b350wtxvbilqr"]
 
 [ext_resource type="Script" uid="uid://257jjh6xupk8" path="res://menu/menu.gd" id="1_j0t7f"]
+[ext_resource type="PackedScene" path="res://net/network_settings.tscn" id="2_settings"]
 
 [node name="Control" type="Control" unique_id=1669159842]
 layout_mode = 3
@@ -17,6 +18,14 @@ offset_top = 165.0
 offset_right = 127.0
 offset_bottom = 196.0
 text = "Play"
+
+[node name="SettingsButton" type="Button" parent="." unique_id=1284765931]
+layout_mode = 0
+offset_left = 135.0
+offset_top = 165.0
+offset_right = 215.0
+offset_bottom = 196.0
+text = "Сеть"
 
 [node name="Username" type="LineEdit" parent="." unique_id=78011699]
 layout_mode = 0
@@ -43,4 +52,7 @@ offset_right = 504.0
 offset_bottom = 236.0
 text = ""
 
+[node name="NetworkSettings" parent="." instance=ExtResource("2_settings")]
+
 [connection signal="pressed" from="Button" to="." method="_on_play_button_pressed"]
+[connection signal="pressed" from="SettingsButton" to="." method="_on_settings_pressed"]

@@ -1,6 +1,7 @@
 [gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://pause_menu/pause_menu.gd" id="1_pause"]
+[ext_resource type="PackedScene" path="res://net/network_settings.tscn" id="2_settings"]
 
 [node name="PauseMenu" type="CanvasLayer"]
 process_mode = 3
@@ -48,6 +49,10 @@ horizontal_alignment = 1
 layout_mode = 2
 text = "Продолжить"
 
+[node name="SettingsButton" type="Button" parent="CenterContainer/Panel/Margin/VBox"]
+layout_mode = 2
+text = "Настройки сети"
+
 [node name="LeaveButton" type="Button" parent="CenterContainer/Panel/Margin/VBox"]
 layout_mode = 2
 text = "Выйти к персонажам"
@@ -55,3 +60,5 @@ text = "Выйти к персонажам"
 [node name="QuitButton" type="Button" parent="CenterContainer/Panel/Margin/VBox"]
 layout_mode = 2
 text = "Выйти из игры"
+
+[node name="NetworkSettings" parent="." instance=ExtResource("2_settings")]

@@ -4,6 +4,7 @@ extends Control
 @onready var password_input: LineEdit = $Password
 @onready var status_label: Label = get_node_or_null("Status")
 @onready var play_button: Button = $Button
+@onready var network_settings: CanvasLayer = get_node_or_null("NetworkSettings")
 
 func _ready() -> void:
 	if GameFlow.last_error != "":
@@ -32,3 +33,7 @@ func _on_play_button_pressed() -> void:
 func _show_status(text: String) -> void:
 	if status_label:
 		status_label.text = text
+
+func _on_settings_pressed() -> void:
+	if network_settings:
+		network_settings.open()

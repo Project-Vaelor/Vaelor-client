@@ -16,11 +16,13 @@ func _ready() -> void:
 func connect_to_server() -> void:
 	close()
 	_websocket = WebSocketPeer.new()
-	var headers := ["Authorization: " + ApiClient.token]
+	var headers := PackedStringArray()
+	if ApiClient.token != "":
+		headers.append("Authorization: Bearer " + ApiClient.token)
 	if GameFlow.character_id != "":
 		headers.append("X-Character-Id: " + GameFlow.character_id)
-	_websocket.handshake_headers = PackedStringArray(headers)
-	var err := _websocket.connect_to_url("ws://" + Settings.server_url + "/ws")
+	_websocket.handshake_headers = headers
+	var err := _websocket.connect_to_url(Settings.get_ws_url())
 	if err != OK:
 		_state = 3
 		disconnected.emit("Не удалось начать подключение")

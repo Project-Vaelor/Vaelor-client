@@ -4,17 +4,25 @@ var _http_request: HTTPRequest
 
 var token: String = ""
 var account_name: String = ""
-var max_characters: int = 2
+var max_characters: int = 10
 
 func _ready() -> void:
 	_http_request = HTTPRequest.new()
+	_http_request.timeout = 15.0
 	add_child(_http_request)
 
+func _auth_headers(extra: Array = []) -> PackedStringArray:
+	var headers := PackedStringArray()
+	for h in extra:
+		headers.append(str(h))
+	if token != "":
+		headers.append("Authorization: Bearer " + token)
+	return headers
+
 func _request(method: int, path: String, body: Dictionary = {}, auth: bool = false) -> Dictionary:
-	var url := "http://" + Settings.server_url + path
-	var headers := ["Content-Type: application/json"]
-	if auth and token != "":
-		headers.append("Authorization: " + token)
+	var url := Settings.build_http_url(path)
+	var extra_headers := ["Content-Type: application/json"]
+	var headers := _auth_headers(extra_headers) if auth else PackedStringArray(extra_headers)
 	var body_text := ""
 	if not body.is_empty():
 		body_text = JSON.stringify(body)
@@ -31,7 +39,7 @@ func _request(method: int, path: String, body: Dictionary = {}, auth: bool = fal
 		var parsed = JSON.parse_string(text)
 		if typeof(parsed) == TYPE_DICTIONARY:
 			data = parsed
-	var ok := response_code >= 200 and response_code < 300
+	var ok := int(result[0]) == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300
 	return {
 		"status": "ok" if ok else "error",
 		"code": response_code,
@@ -50,7 +58,7 @@ func login(username: String, password: String) -> Dictionary:
 	var data: Dictionary = res.data
 	token = str(data.get("token", ""))
 	account_name = str(data.get("username", username))
-	max_characters = int(data.get("max_characters", 2))
+	max_characters = int(data.get("max_characters", 10))
 	return {"status": "success", "message": "login_successful"}
 
 func fetch_characters() -> Dictionary:
@@ -89,16 +97,25 @@ func delete_character(character_id: int) -> Dictionary:
 		}
 	return {"status": "ok"}
 
-func logout() -> void:
+func logout(all_sessions: bool = false) -> void:
+	if token != "":
+		await _request(HTTPClient.METHOD_POST, "/api/logout", {"all": all_sessions}, true)
+	_clear_session()
+
+func _clear_session() -> void:
 	token = ""
 	account_name = ""
-	max_characters = 2
+	max_characters = 10
 
 func fetch_chunk(cx: int, cz: int) -> Dictionary:
 	var http := HTTPRequest.new()
+	http.timeout = 15.0
 	add_child(http)
-	var url := "http://%s/api/chunk/%d/%d" % [Settings.server_url, cx, cz]
-	var err := http.request(url, ["Authorization: " + token])
+	var url := Settings.build_http_url("/api/chunk/%d/%d" % [cx, cz])
+	var headers := PackedStringArray()
+	if token != "":
+		headers.append("Authorization: Bearer " + token)
+	var err := http.request(url, headers)
 	if err != OK:
 		http.queue_free()
 		return {"status": "error"}
@@ -107,6 +124,8 @@ func fetch_chunk(cx: int, cz: int) -> Dictionary:
 	http.queue_free()
 
 	var response_code: int = result[1]
+	if int(result[0]) != HTTPRequest.RESULT_SUCCESS:
+		return {"status": "error"}
 	if response_code == 404:
 		return {"status": "missing"}
 	if response_code != 200:
