@@ -2,8 +2,15 @@
 
 Запуск: `godot --path "./" --run`
 
-Экспорт мира (сцены `world_src/*.tscn` -> чанки сервера `../vaelor_server/src/vaelor_server/data/world/<location>/<cx>_<cz>.json`):
+Исходники карт (`world_src/`) и экспорт чанков живут в репозитории карт — `Vaelor-world`:
 
 ```
-godot --headless --path client --script res://tools/export_world.gd
+godot --headless --path ../Vaelor-world --script res://tools/export_world.gd
+```
+
+После клонирования подтяните ассеты (сабмодуль `assets`, репозиторий `Vaelor-assets`):
+
+```
+git submodule update --init --recursive
+git -C assets lfs pull
 ```
