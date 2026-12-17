@@ -23,9 +23,12 @@ offset_top = 466.0
 offset_right = 285.0
 offset_bottom = 603.0
 theme_override_colors/default_color = Color(1, 1, 1, 1)
+bbcode_enabled = true
+scroll_following = true
 
 [node name="LineEdit" type="LineEdit" parent="." unique_id=879843031]
 offset_left = 1.0
 offset_top = 602.0
 offset_right = 285.0
 offset_bottom = 633.0
+placeholder_text = "Enter — чат"
