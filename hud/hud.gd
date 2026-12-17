@@ -6,7 +6,12 @@ const MAX_USERNAME_LENGTH := 64
 const ROLE_LABELS := {
 	"player": "Игрок",
 	"moderator": "Модератор",
-	"observer": "Наблюдатель",
+	"gm": "GM",
+}
+const ROLE_COLORS := {
+	"player": "#d8e0ea",
+	"moderator": "#73b8ff",
+	"gm": "#ffd166",
 }
 
 @onready var label = $MarginContainer/VBoxContainer/Label
@@ -63,10 +68,11 @@ func chat_log(payload: Dictionary):
 	var safe_username := _sanitize_text(username, MAX_USERNAME_LENGTH)
 	var role := str(payload.get("role", ""))
 	var role_label := str(ROLE_LABELS.get(role, role))
+	var role_color := str(ROLE_COLORS.get(role, "#9fb4d0"))
 	if role_label != "":
 		_append_chat_line(
-			"[color=#9fb4d0][%s] %s:[/color] %s"
-			% [_sanitize_text(role_label, 32), safe_username, text]
+			"[color=%s][%s] %s:[/color] %s"
+			% [role_color, _sanitize_text(role_label, 32), safe_username, text]
 		)
 	else:
 		_append_chat_line("[color=#d8e0ea]%s:[/color] %s" % [safe_username, text])

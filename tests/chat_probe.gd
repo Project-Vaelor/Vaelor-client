@@ -50,6 +50,9 @@ func _test_escaping_and_formatting(hud) -> void:
 	hud.chat_log({"type": "chat_message", "player_id": "2", "username": "hero", "role": "moderator", "text": "hi"})
 	parsed = hud.chatlog.get_parsed_text()
 	_check(parsed.contains("[Модератор]") and parsed.contains("hero:") and parsed.contains("hi"), "роль и имя в чате: %s" % parsed)
+	hud.chat_log({"type": "chat_message", "player_id": "3", "username": "admin", "role": "gm", "text": "gm-msg"})
+	parsed = hud.chatlog.get_parsed_text()
+	_check(parsed.contains("[GM] admin:") and parsed.contains("gm-msg"), "роль GM отображается как GM: %s" % parsed)
 
 func _test_event_filtering(hud, gs) -> void:
 	gs.player_id = "local"
