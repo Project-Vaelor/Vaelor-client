@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Генерация credits.json из REUSE-разметки через `reuse lint --json`.
+"""Генерация credits.json из SPDX-отчёта `reuse spdx`.
 
 Данные об авторстве и лицензиях берутся из REUSE.toml и SPDX-заголовков
 клиента и сабмодуля assets. Скрипт не хранит ручной список ассетов.
@@ -58,9 +58,9 @@ def _find_reuse() -> str:
     return reuse
 
 
-def _reuse_lint(reuse: str, root: Path) -> dict:
+def _reuse_spdx(reuse: str, root: Path) -> tuple[list[dict], str]:
     result = subprocess.run(
-        [reuse, "--root", str(root), "lint", "--json"],
+        [reuse, "--root", str(root), "spdx"],
         check=False,
         capture_output=True,
         text=True,
@@ -68,20 +68,73 @@ def _reuse_lint(reuse: str, root: Path) -> dict:
     )
     if result.returncode != 0:
         raise SystemExit(
-            f"reuse lint завершился с ошибкой для {root}:\n{result.stdout}\n{result.stderr}"
+            f"reuse spdx завершился с ошибкой для {root}:\n{result.stdout}\n{result.stderr}"
         )
-    data = json.loads(result.stdout)
-    summary = data.get("summary") or {}
-    if not summary.get("compliant", False):
-        raise SystemExit(f"REUSE-разметка неполная для {root}: {data.get('non_compliant')}")
-    return data
+    files = _parse_spdx(result.stdout)
+    if not files:
+        raise SystemExit(f"reuse spdx не вернул файлов для {root}")
+    match = re.search(r"^Creator: Tool: reuse-(\S+)", result.stdout, re.MULTILINE)
+    version = match.group(1) if match else ""
+    return files, version
+
+
+def _parse_spdx(text: str) -> list[dict]:
+    files: list[dict] = []
+    current: dict | None = None
+    collecting_copyright = False
+    copyright_parts: list[str] = []
+
+    def flush_copyright() -> None:
+        nonlocal collecting_copyright, copyright_parts
+        if current is not None and copyright_parts:
+            value = " ".join(copyright_parts).strip()
+            value = value.replace("<text>", "").replace("</text>", "").strip()
+            if value and value != "NONE" and not current.get("copyright"):
+                current["copyright"] = value
+        collecting_copyright = False
+        copyright_parts = []
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if collecting_copyright:
+            if "</text>" in line:
+                copyright_parts.append(line.split("</text>", 1)[0])
+                flush_copyright()
+            else:
+                copyright_parts.append(line)
+            continue
+        if line.startswith("FileName: "):
+            flush_copyright()
+            path = line[len("FileName: ") :].strip()
+            if path.startswith("./"):
+                path = path[2:]
+            current = {"path": path, "licenses": [], "copyright": ""}
+            files.append(current)
+        elif current is not None and line.startswith("LicenseInfoInFile: "):
+            license_id = line[len("LicenseInfoInFile: ") :].strip()
+            if license_id and license_id not in current["licenses"]:
+                current["licenses"].append(license_id)
+        elif current is not None and line.startswith("FileCopyrightText: "):
+            value = line[len("FileCopyrightText: ") :].strip()
+            if value.startswith("<text>"):
+                value = value[len("<text>") :]
+                if "</text>" in value:
+                    copyright_parts.append(value.split("</text>", 1)[0])
+                    flush_copyright()
+                else:
+                    copyright_parts.append(value)
+                    collecting_copyright = True
+            elif value and value != "NONE":
+                copyright_parts.append(value)
+                flush_copyright()
+    flush_copyright()
+    return files
 
 
 def _entry_metadata(file_entry: dict) -> tuple[str, str]:
-    copyrights = file_entry.get("copyrights") or []
-    expressions = file_entry.get("spdx_expressions") or []
-    copyright_value = str(copyrights[0].get("value", "")) if copyrights else ""
-    license_value = str(expressions[0].get("value", "")) if expressions else ""
+    copyright_value = str(file_entry.get("copyright", ""))
+    licenses = file_entry.get("licenses") or []
+    license_value = " AND ".join(str(item) for item in licenses)
     match = COPYRIGHT_RE.match(copyright_value)
     if match:
         copyright_value = match.group(1).strip()
@@ -119,14 +172,14 @@ def _make_entry(
 
 
 def _generate_code(reuse: str) -> tuple[dict, str]:
-    data = _reuse_lint(reuse, ROOT)
+    files, reuse_version = _reuse_spdx(reuse, ROOT)
     groups: dict[tuple[str, str], int] = {}
-    for file_entry in data.get("files", []):
+    for file_entry in files:
         copyright_text, license_id = _entry_metadata(file_entry)
         key = (copyright_text, license_id)
         groups[key] = groups.get(key, 0) + 1
     if not groups:
-        raise SystemExit("reuse lint не вернул файлов клиента")
+        raise SystemExit("reuse spdx не вернул файлов клиента")
 
     (copyright_text, license_id), count = sorted(groups.items())[0]
     code = _make_entry(
@@ -138,13 +191,13 @@ def _generate_code(reuse: str) -> tuple[dict, str]:
         modifications="Исходный код клиента Vaelor.",
         files_count=sum(groups.values()),
     )
-    return code, str(data.get("reuse_tool_version", ""))
+    return code, reuse_version
 
 
 def _generate_assets(reuse: str) -> list[dict]:
-    data = _reuse_lint(reuse, ASSETS_ROOT)
+    files, _ = _reuse_spdx(reuse, ASSETS_ROOT)
     groups: dict[tuple[str, str], set[str]] = {}
-    for file_entry in data.get("files", []):
+    for file_entry in files:
         path = str(file_entry.get("path", "")).replace("\\", "/").lstrip("./")
         if Path(path).suffix.lower() not in ASSET_EXTENSIONS:
             continue
