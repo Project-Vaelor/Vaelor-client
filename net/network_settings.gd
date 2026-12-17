@@ -100,7 +100,21 @@ func _on_test_pressed() -> void:
 		return
 	var result_code := int(result[0])
 	var response_code := int(result[1])
-	_finish_test(result_code == HTTPRequest.RESULT_SUCCESS and response_code > 0, response_code)
+	if result_code == HTTPRequest.RESULT_TIMEOUT:
+		_finish_test_error("Сервер не отвечает (таймаут)")
+		return
+	if result_code != HTTPRequest.RESULT_SUCCESS:
+		_finish_test_error("Не удалось подключиться к серверу")
+		return
+	if response_code <= 0:
+		_finish_test_error("Сервер вернул некорректный ответ")
+		return
+	_finish_test(true, response_code)
+
+func _finish_test_error(text: String) -> void:
+	_testing = false
+	_set_buttons_enabled(true)
+	_show_status(text, Color(1.0, 0.45, 0.45))
 
 func _finish_test(ok: bool, response_code: int) -> void:
 	_testing = false

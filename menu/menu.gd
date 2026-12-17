@@ -20,9 +20,9 @@ func _on_play_button_pressed() -> void:
 		play_button.disabled = true
 	_show_status("Вход...")
 
-	var data = await ApiClient.login(username_input.text, password_input.text)
-	if data.get("status") != "success":
-		_show_status("Неверный логин или пароль")
+	var data: Dictionary = await ApiClient.login(username_input.text, password_input.text)
+	if str(data.get("status", "error")) != "success":
+		_show_status(str(data.get("error", "Не удалось войти. Попробуйте ещё раз.")))
 		if play_button:
 			play_button.disabled = false
 		return

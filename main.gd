@@ -31,6 +31,7 @@ func _ready() -> void:
 	pause_menu.opened_changed.connect(_on_pause_opened)
 	chunk_manager.failures_changed.connect(_update_chunk_error_ui)
 	chunk_error_overlay.retry_requested.connect(_on_chunk_retry_pressed)
+	loading.cancel_requested.connect(_on_loading_cancel)
 	hud.show_text("Player: %s" % GameState.username)
 	loading.set_character(GameState.username)
 	loading.set_status("Загрузка мира...")
@@ -152,6 +153,11 @@ func _update_chunk_error_ui() -> void:
 func _on_chunk_retry_pressed() -> void:
 	chunk_manager.retry_failed()
 	_refresh_chunks(true)
+
+func _on_loading_cancel() -> void:
+	if _streaming_enabled:
+		return
+	GameFlow.drop_to_character_select("")
 
 func _sync_entities() -> void:
 	var wanted := {}

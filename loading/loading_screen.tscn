@@ -52,9 +52,26 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.62, 0.66, 0.74, 1)
 text = "Подключение к серверу..."
 horizontal_alignment = 1
+autowrap_mode = 3
+custom_minimum_size = Vector2(420, 0)
 
 [node name="ProgressBar" type="ProgressBar" parent="CenterContainer/VBox"]
 custom_minimum_size = Vector2(360, 10)
 layout_mode = 2
 size_flags_horizontal = 4
 show_percentage = false
+
+[node name="Buttons" type="HBoxContainer" parent="CenterContainer/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="RetryButton" type="Button" parent="CenterContainer/VBox/Buttons"]
+layout_mode = 2
+visible = false
+text = "Повторить"
+
+[node name="CancelButton" type="Button" parent="CenterContainer/VBox/Buttons"]
+layout_mode = 2
+visible = false
+text = "Отмена"
