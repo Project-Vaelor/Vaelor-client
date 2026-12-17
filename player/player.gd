@@ -7,7 +7,7 @@ extends CharacterBody3D
 @export var turn_speed: float = 12.0
 
 const MovementModel = preload("res://world/movement_model.gd")
-const MAX_PENDING := 120
+const MAX_PENDING := 4
 const RECONCILE_THRESHOLD := 0.15
 const TELEPORT_DISTANCE := 2.0
 
@@ -140,11 +140,13 @@ func apply_server_state(ent: Dictionary) -> void:
 		_prev_yaw = float(_state.yaw)
 		_visual_offset = Vector3.ZERO
 		global_position = new_pos
-	elif correction.length() > 0.0001:
+	elif correction.length() > RECONCILE_THRESHOLD:
 		# Keep the rendered position continuous, then smoothly absorb
 		# the correction over the next few frames instead of snapping.
 		var alpha := clampf(_accum / _step_dt(), 0.0, 1.0)
 		_visual_offset -= correction * alpha
+		_state = predicted
+	elif correction.length() > 0.0001:
 		_state = predicted
 
 func _state_from_server(ent: Dictionary) -> Dictionary:
