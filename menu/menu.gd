@@ -5,6 +5,7 @@ extends Control
 @onready var status_label: Label = get_node_or_null("Status")
 @onready var play_button: Button = $Button
 @onready var network_settings: CanvasLayer = get_node_or_null("NetworkSettings")
+@onready var credits_screen: CanvasLayer = get_node_or_null("CreditsScreen")
 
 func _ready() -> void:
 	if GameFlow.last_error != "":
@@ -37,3 +38,7 @@ func _show_status(text: String) -> void:
 func _on_settings_pressed() -> void:
 	if network_settings:
 		network_settings.open()
+
+func _on_credits_pressed() -> void:
+	if credits_screen:
+		credits_screen.open()

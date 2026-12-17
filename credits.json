@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "generator": "reuse",
+  "reuse_version": "6.3.0",
+  "code": {
+    "name": "Vaelor Client — исходный код",
+    "author": "Project-Vaelor",
+    "copyright": "2026 Project-Vaelor",
+    "license": "MPL-2.0",
+    "license_url": "https://www.mozilla.org/MPL/2.0/",
+    "source": "https://github.com/Project-Vaelor/Vaelor-client",
+    "paths": [],
+    "modifications": "Исходный код клиента Vaelor.",
+    "files_count": 73
+  },
+  "assets": [
+    {
+      "name": "Ассет: campfire.glb",
+      "author": "Lrp",
+      "copyright": "2026 Lrp",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://github.com/Project-Vaelor/Vaelor-assets/blob/main/models/props/campfire/campfire.glb",
+      "paths": [
+        "models/props/campfire/campfire.glb"
+      ],
+      "modifications": "Без изменений (используется в Vaelor как есть)."
+    },
+    {
+      "name": "Ассеты Vaelor — Project-Vaelor",
+      "author": "Project-Vaelor",
+      "copyright": "2026 Project-Vaelor",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://github.com/Project-Vaelor/Vaelor-assets/tree/main",
+      "paths": [
+        "aux_scene.tscn",
+        "crate.tscn",
+        "models/characters/man/Male_Casual.glb",
+        "props/campfire/campfire.gd",
+        "props/campfire/campfire.tscn",
+        "props/tree/Birch_1.obj",
+        "props/tree/Birch_Bark.png",
+        "props/tree/Birch_Leaves_Yellow.png",
+        "props/tree/birch_bark.tres",
+        "props/tree/birch_leaves.tres",
+        "props/tree/tree_birch.tscn",
+        "remote_player.gd",
+        "remote_player.tscn"
+      ],
+      "modifications": "Без изменений (используется в Vaelor как есть)."
+    }
+  ]
+}
