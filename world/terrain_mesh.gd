@@ -1,6 +1,9 @@
 extends RefCounted
 
 static func build(heights: PackedFloat32Array, w: int, hgt: int, step: float) -> ArrayMesh:
+	if w < 2 or hgt < 2 or step <= 0.0 or heights.size() < w * hgt:
+		push_warning("TerrainMesh.build: некорректные параметры heightmap (w=%d, hgt=%d, step=%s, heights=%d)" % [w, hgt, str(step), heights.size()])
+		return ArrayMesh.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in hgt:

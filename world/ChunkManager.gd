@@ -3,15 +3,28 @@ extends Node3D
 const TerrainMesh = preload("res://world/terrain_mesh.gd")
 const CELL_SIZE := 32.0
 const GROUND_COLOR := Color(0.309804, 0.427451, 0.309804)
-const VISUAL_RADIUS := 2
-const UNLOAD_RADIUS := 3
+const VISUAL_RADIUS := 1
+const UNLOAD_RADIUS := 2
+const MISSING_RETRY_MS := 30_000
+const ERROR_RETRY_BASE_MS := 1_000
+const ERROR_RETRY_MAX_MS := 30_000
+const RETRY_POLL_SEC := 0.25
+
+signal failures_changed
 
 var _cells := {}
 var _loading := {}
-var _missing := {}
+var _failed := {}
+var _attempt_counts := {}
+var _wanted := {}
+var _next_attempt_id := 0
+var _retry_elapsed := 0.0
 
 func loaded_cells() -> Array:
 	return _cells.keys()
+
+func wanted_cells() -> Array:
+	return _wanted.keys()
 
 func has_cell(cell: Vector2i) -> bool:
 	return _cells.has(cell)
@@ -19,8 +32,14 @@ func has_cell(cell: Vector2i) -> bool:
 func is_pending(cell: Vector2i) -> bool:
 	return _loading.has(cell)
 
+func is_failed(cell: Vector2i) -> bool:
+	return _failed.has(cell)
+
 func is_missing(cell: Vector2i) -> bool:
-	return _missing.has(cell)
+	return _failed.has(cell) and str(_failed[cell].get("status", "")) == "missing"
+
+func failures() -> Dictionary:
+	return _failed.duplicate(true)
 
 func cell_size() -> float:
 	return CELL_SIZE
@@ -28,27 +47,172 @@ func cell_size() -> float:
 func cell_of(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / CELL_SIZE), floori(z / CELL_SIZE))
 
-func load_cell(cell: Vector2i) -> void:
-	if _cells.has(cell) or _loading.has(cell) or _missing.has(cell):
+static func cell_distance(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+func sync(center: Vector2i, available_cells: Array) -> void:
+	var wanted := {}
+	for cell in available_cells:
+		if typeof(cell) != TYPE_VECTOR2I:
+			if typeof(cell) == TYPE_ARRAY and cell.size() >= 2:
+				cell = Vector2i(int(cell[0]), int(cell[1]))
+			else:
+				continue
+		if cell_distance(cell, center) <= VISUAL_RADIUS:
+			wanted[cell] = true
+	_wanted = wanted
+
+	var changed := false
+	for cell in _failed.keys():
+		if not wanted.has(cell):
+			_failed.erase(cell)
+			_attempt_counts.erase(cell)
+			changed = true
+	for cell in _cells.keys():
+		if cell_distance(cell, center) > UNLOAD_RADIUS:
+			unload_cell(cell)
+	for cell in _loading.keys():
+		if cell_distance(cell, center) > UNLOAD_RADIUS:
+			unload_cell(cell)
+	if changed:
+		failures_changed.emit()
+
+	for cell in wanted:
+		load_cell(cell)
+
+func load_cell(cell: Vector2i, force: bool = false) -> void:
+	if _cells.has(cell) or _loading.has(cell):
 		return
-	_loading[cell] = true
-	var res: Dictionary = await ApiClient.fetch_chunk(cell.x, cell.y)
-	_loading.erase(cell)
-	var status := str(res.get("status", "error"))
-	if status == "missing":
-		_missing[cell] = true
-		return
-	if status != "ok" or _cells.has(cell):
-		return
-	_build_cell(cell, res.chunk)
+	var now := Time.get_ticks_msec()
+	if not force and _failed.has(cell):
+		if now < int(_failed[cell].get("retry_at", 0)):
+			return
+	if force:
+		_attempt_counts.erase(cell)
+	_next_attempt_id += 1
+	var attempt_id := _next_attempt_id
+	_loading[cell] = {"attempt": attempt_id, "request": 0}
+	var request_id := ApiClient.request_chunk(
+		cell.x, cell.y, _on_chunk_loaded.bind(cell, attempt_id)
+	)
+	if _loading.has(cell) and int(_loading[cell].get("attempt", -1)) == attempt_id:
+		_loading[cell]["request"] = request_id
 
 func unload_cell(cell: Vector2i) -> void:
+	var changed := false
+	if _loading.has(cell):
+		var info: Dictionary = _loading[cell]
+		_loading.erase(cell)
+		var request_id := int(info.get("request", 0))
+		if request_id != 0:
+			ApiClient.cancel_chunk_request(request_id)
+	_attempt_counts.erase(cell)
+	if _failed.erase(cell):
+		changed = true
 	var data = _cells.get(cell)
-	if data == null:
+	if data != null:
+		var node = data.get("node")
+		if node != null and is_instance_valid(node):
+			if node.get_parent() == self:
+				remove_child(node)
+			node.queue_free()
+		_cells.erase(cell)
+	if changed:
+		failures_changed.emit()
+
+func retry_failed() -> void:
+	for cell in _failed.keys():
+		if not _wanted.has(cell):
+			continue
+		_attempt_counts.erase(cell)
+		load_cell(cell, true)
+
+func _on_chunk_loaded(res: Dictionary, cell: Vector2i, attempt_id: int) -> void:
+	if not _loading.has(cell) or int(_loading[cell].get("attempt", -1)) != attempt_id:
 		return
-	if data.node != null:
-		data.node.queue_free()
-	_cells.erase(cell)
+	_loading.erase(cell)
+	if not is_inside_tree():
+		return
+	var status := str(res.get("status", "error"))
+	if status == "ok":
+		var raw = res.get("chunk", null)
+		if typeof(raw) != TYPE_DICTIONARY or not _validate_chunk(raw):
+			_record_failure(cell, "invalid")
+			return
+		_attempt_counts.erase(cell)
+		if _failed.erase(cell):
+			failures_changed.emit()
+		if not _cells.has(cell):
+			_build_cell(cell, raw)
+		return
+	if status == "cancelled":
+		return
+	_record_failure(cell, status)
+
+func _record_failure(cell: Vector2i, status: String) -> void:
+	var attempts := int(_attempt_counts.get(cell, 0)) + 1
+	_attempt_counts[cell] = attempts
+	_failed[cell] = {
+		"status": status,
+		"attempts": attempts,
+		"retry_at": Time.get_ticks_msec() + _retry_delay_ms(status, attempts),
+	}
+	failures_changed.emit()
+
+func _retry_delay_ms(status: String, attempts: int) -> int:
+	if status == "missing":
+		return MISSING_RETRY_MS
+	var exponent := clampi(attempts - 1, 0, 10)
+	return mini(ERROR_RETRY_BASE_MS * (1 << exponent), ERROR_RETRY_MAX_MS)
+
+func _process(delta: float) -> void:
+	if _failed.is_empty():
+		return
+	_retry_elapsed += delta
+	if _retry_elapsed < RETRY_POLL_SEC:
+		return
+	_retry_elapsed = 0.0
+	var now := Time.get_ticks_msec()
+	for cell in _failed.keys():
+		if not _wanted.has(cell):
+			continue
+		if now < int(_failed[cell].get("retry_at", 0)):
+			continue
+		load_cell(cell)
+
+func _exit_tree() -> void:
+	for cell in _loading.keys():
+		var info: Dictionary = _loading[cell]
+		var request_id := int(info.get("request", 0))
+		if request_id != 0:
+			ApiClient.cancel_chunk_request(request_id)
+	_loading.clear()
+
+func _validate_chunk(raw) -> bool:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return false
+	var terrain = raw.get("terrain", {})
+	if typeof(terrain) != TYPE_DICTIONARY:
+		return false
+	if str(terrain.get("type", "flat")) != "heightmap":
+		return true
+	var samples = terrain.get("samples", null)
+	if typeof(samples) != TYPE_ARRAY or samples.size() < 2:
+		return false
+	var w := int(samples[0])
+	var hgt := int(samples[1])
+	if w < 2 or hgt < 2:
+		return false
+	var heights = terrain.get("heights", null)
+	if typeof(heights) != TYPE_ARRAY or heights.size() < w * hgt:
+		return false
+	if float(terrain.get("step", 1.0)) <= 0.0:
+		return false
+	var origin = terrain.get("origin", null)
+	if origin != null:
+		if typeof(origin) != TYPE_ARRAY or origin.size() < 2:
+			return false
+	return true
 
 func _build_cell(cell: Vector2i, raw: Dictionary) -> void:
 	var root := Node3D.new()
@@ -98,6 +262,9 @@ func _terrain_height(t: Dictionary, cell: Vector2i, x: float, z: float) -> float
 	var w: int = samples.x
 	var hgt: int = samples.y
 	var step: float = float(t.step)
+	var heights: PackedFloat32Array = t.heights
+	if w < 2 or hgt < 2 or step <= 0.0 or heights.size() < w * hgt:
+		return NAN
 	var origin: Vector2 = t.origin
 	var fx: float = (x - origin.x) / step
 	var fz: float = (z - origin.y) / step
@@ -107,7 +274,6 @@ func _terrain_height(t: Dictionary, cell: Vector2i, x: float, z: float) -> float
 	var iz: int = mini(int(fz), hgt - 2)
 	var tx: float = fx - float(ix)
 	var tz: float = fz - float(iz)
-	var heights: PackedFloat32Array = t.heights
 	var i: int = iz * w + ix
 	var h00: float = heights[i]
 	var h10: float = heights[i + 1]
@@ -121,16 +287,26 @@ func _parse_terrain(raw: Dictionary, cell: Vector2i) -> Dictionary:
 	if raw.get("type", "flat") == "flat":
 		return {"type": "flat", "ground_y": float(raw.get("ground_y", 0.0))}
 
-	var samples: Array = raw.get("samples", [2, 2])
+	var samples_raw = raw.get("samples", [2, 2])
+	var w := 2
+	var hgt := 2
+	if typeof(samples_raw) == TYPE_ARRAY and samples_raw.size() >= 2:
+		w = int(samples_raw[0])
+		hgt = int(samples_raw[1])
 	var heights := PackedFloat32Array()
-	for v in raw.get("heights", []):
-		heights.append(float(v))
-	var origin: Array = raw.get("origin", [cell.x * CELL_SIZE, cell.y * CELL_SIZE])
+	var heights_raw = raw.get("heights", [])
+	if typeof(heights_raw) == TYPE_ARRAY:
+		for v in heights_raw:
+			heights.append(float(v))
+	var origin_raw = raw.get("origin", [cell.x * CELL_SIZE, cell.y * CELL_SIZE])
+	var origin := Vector2(float(cell.x) * CELL_SIZE, float(cell.y) * CELL_SIZE)
+	if typeof(origin_raw) == TYPE_ARRAY and origin_raw.size() >= 2:
+		origin = Vector2(float(origin_raw[0]), float(origin_raw[1]))
 	return {
 		"type": "heightmap",
-		"samples": Vector2i(int(samples[0]), int(samples[1])),
+		"samples": Vector2i(w, hgt),
 		"step": float(raw.get("step", 1.0)),
-		"origin": Vector2(float(origin[0]), float(origin[1])),
+		"origin": origin,
 		"heights": heights,
 	}
 
@@ -207,6 +383,9 @@ func _build_terrain(terrain: Dictionary, cell: Vector2i, root: Node3D) -> void:
 	var step: float = float(terrain.step)
 	var heights: PackedFloat32Array = terrain.heights
 	var origin: Vector2 = terrain.origin
+	if w < 2 or hgt < 2 or step <= 0.0 or heights.size() < w * hgt:
+		push_warning("ChunkManager: некорректная heightmap-терраин в клетке %d,%d" % [cell.x, cell.y])
+		return
 
 	var array_mesh := TerrainMesh.build(heights, w, hgt, step)
 
@@ -218,12 +397,20 @@ func _build_terrain(terrain: Dictionary, cell: Vector2i, root: Node3D) -> void:
 
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
-	body.position = Vector3(origin.x, 0.0, origin.y)
 	var shape_node := CollisionShape3D.new()
-	var hmap := HeightMapShape3D.new()
-	hmap.map_width = w
-	hmap.map_depth = hgt
-	hmap.map_data = heights
-	shape_node.shape = hmap
+	if is_equal_approx(step, 1.0):
+		var hmap := HeightMapShape3D.new()
+		hmap.map_width = w
+		hmap.map_depth = hgt
+		hmap.map_data = heights
+		shape_node.shape = hmap
+		body.position = Vector3(
+			origin.x + float(w - 1) * step * 0.5,
+			0.0,
+			origin.y + float(hgt - 1) * step * 0.5
+		)
+	else:
+		shape_node.shape = array_mesh.create_trimesh_shape()
+		body.position = Vector3(origin.x, 0.0, origin.y)
 	body.add_child(shape_node)
 	root.add_child(body)

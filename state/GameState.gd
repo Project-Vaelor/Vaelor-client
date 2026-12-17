@@ -3,6 +3,7 @@ extends Node
 signal entities_changed
 signal cells_changed
 signal local_updated(ent: Dictionary)
+signal snapshot_applied
 signal state_reset
 
 const INTERP_TICKS := 2.0
@@ -57,6 +58,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	_record_frame(tick)
 	entities_changed.emit()
 	_emit_local()
+	snapshot_applied.emit()
 
 func apply_delta(data: Dictionary) -> void:
 	tick = int(data.get("tick", tick))
@@ -71,9 +73,9 @@ func apply_chunk_enter(data: Dictionary) -> void:
 		cells[Vector2i(int(c[0]), int(c[1]))] = true
 	_merge_entities(data)
 	_record_frame(tick)
-	cells_changed.emit()
 	entities_changed.emit()
 	_emit_local()
+	cells_changed.emit()
 
 func apply_chunk_leave(data: Dictionary) -> void:
 	tick = int(data.get("tick", tick))
@@ -81,9 +83,9 @@ func apply_chunk_leave(data: Dictionary) -> void:
 		cells.erase(Vector2i(int(c[0]), int(c[1])))
 	_merge_entities({}, _as_dict(data.get("removed")))
 	_record_frame(tick)
-	cells_changed.emit()
 	entities_changed.emit()
 	_emit_local()
+	cells_changed.emit()
 
 func _as_dict(value) -> Dictionary:
 	return value if typeof(value) == TYPE_DICTIONARY else {}

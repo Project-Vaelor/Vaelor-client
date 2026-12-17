@@ -1,6 +1,8 @@
 extends Node
 
 var _http_request: HTTPRequest
+var _chunk_requests := {}
+var _next_chunk_request_id := 0
 
 var token: String = ""
 var account_name: String = ""
@@ -107,6 +109,74 @@ func _clear_session() -> void:
 	account_name = ""
 	max_characters = 10
 
+func _decode_chunk(result_code: int, response_code: int, body: PackedByteArray) -> Dictionary:
+	if result_code != HTTPRequest.RESULT_SUCCESS:
+		return {"status": "error", "code": 0}
+	if response_code == 404:
+		return {"status": "missing", "code": 404}
+	if response_code != 200:
+		return {"status": "error", "code": response_code}
+	var data = JSON.parse_string(body.get_string_from_utf8())
+	if typeof(data) != TYPE_DICTIONARY:
+		return {"status": "error", "code": response_code}
+	return {"status": "ok", "code": 200, "chunk": data}
+
+func request_chunk(cx: int, cz: int, on_done: Callable) -> int:
+	_next_chunk_request_id += 1
+	var request_id := _next_chunk_request_id
+	var http := HTTPRequest.new()
+	http.timeout = 15.0
+	add_child(http)
+	_chunk_requests[request_id] = {"http": http, "callback": on_done}
+	http.request_completed.connect(_on_chunk_request_completed.bind(request_id))
+
+	var url := Settings.build_http_url("/api/chunk/%d/%d" % [cx, cz])
+	var headers := PackedStringArray()
+	if token != "":
+		headers.append("Authorization: Bearer " + token)
+	var err := http.request(url, headers)
+	if err != OK:
+		call_deferred("_fail_chunk_request", request_id)
+	return request_id
+
+func cancel_chunk_request(request_id: int) -> void:
+	if not _chunk_requests.has(request_id):
+		return
+	var record: Dictionary = _chunk_requests[request_id]
+	_chunk_requests.erase(request_id)
+	var http = record.get("http")
+	if http != null and is_instance_valid(http):
+		http.cancel_request()
+		http.queue_free()
+
+func _fail_chunk_request(request_id: int) -> void:
+	_finish_chunk_request(request_id, {"status": "error", "code": 0})
+
+func _on_chunk_request_completed(
+	result_code: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray,
+	request_id: int
+) -> void:
+	if not _chunk_requests.has(request_id):
+		return
+	_finish_chunk_request(
+		request_id, _decode_chunk(result_code, response_code, body)
+	)
+
+func _finish_chunk_request(request_id: int, res: Dictionary) -> void:
+	if not _chunk_requests.has(request_id):
+		return
+	var record: Dictionary = _chunk_requests[request_id]
+	_chunk_requests.erase(request_id)
+	var http = record.get("http")
+	if http != null and is_instance_valid(http):
+		http.queue_free()
+	var callback: Callable = record.get("callback", Callable())
+	if callback.is_valid():
+		callback.call(res)
+
 func fetch_chunk(cx: int, cz: int) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 15.0
@@ -118,20 +188,8 @@ func fetch_chunk(cx: int, cz: int) -> Dictionary:
 	var err := http.request(url, headers)
 	if err != OK:
 		http.queue_free()
-		return {"status": "error"}
+		return {"status": "error", "code": 0}
 
 	var result = await http.request_completed
 	http.queue_free()
-
-	var response_code: int = result[1]
-	if int(result[0]) != HTTPRequest.RESULT_SUCCESS:
-		return {"status": "error"}
-	if response_code == 404:
-		return {"status": "missing"}
-	if response_code != 200:
-		return {"status": "error"}
-
-	var data = JSON.parse_string((result[3] as PackedByteArray).get_string_from_utf8())
-	if typeof(data) != TYPE_DICTIONARY:
-		return {"status": "error"}
-	return {"status": "ok", "chunk": data}
+	return _decode_chunk(int(result[0]), int(result[1]), result[3] as PackedByteArray)
