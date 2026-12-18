@@ -712,5 +712,9 @@ func _test_menu_and_characters() -> void:
 	check(await _wait_until(func(): return cs_status.text.contains("занято") and not create_button.disabled, 2.0), "character create 409: %s" % cs_status.text)
 	api.token = "bad-token"
 	scene._refresh()
-	check(await _wait_until(func(): return cs_status.text.contains("Войдите"), 2.0), "character fetch 401: %s" % cs_status.text)
+	check(await _wait_scene("res://menu/menu.tscn", 2.0), "character fetch 401 returns to menu")
+	await process_frame
+	check(api.token == "", "character fetch 401 clears session")
+	var menu_status: Label = current_scene.get_node("Status")
+	check(menu_status.text.contains("Войдите"), "character fetch 401 reason: %s" % menu_status.text)
 	api.token = ""

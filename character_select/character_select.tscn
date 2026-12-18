@@ -89,6 +89,12 @@ text = ""
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="RetryButton" type="Button" parent="CenterContainer/Panel/Margin/VBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Повторить"
+
 [node name="Footer" type="HBoxContainer" parent="CenterContainer/Panel/Margin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
@@ -102,3 +108,13 @@ text = "Войти в мир"
 [node name="LogoutButton" type="Button" parent="CenterContainer/Panel/Margin/VBox/Footer"]
 layout_mode = 2
 text = "Выйти из аккаунта"
+
+[node name="DeleteDialog" type="ConfirmationDialog" parent="."]
+title = "Удаление персонажа"
+initial_position = 2
+size = Vector2i(460, 140)
+visible = false
+exclusive = true
+dialog_text = ""
+ok_button_text = "Удалить"
+cancel_button_text = "Отмена"
