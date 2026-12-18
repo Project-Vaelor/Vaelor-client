@@ -28,14 +28,6 @@ tonemap_mode = 3
 radius = 0.4
 height = 1.8
 
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_player"]
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_player"]
-albedo_color = Color(0.360784, 0.501961, 0.94902, 1)
-roughness = 0.4
-
 [node name="Main" type="Node3D" unique_id=382227479]
 script = ExtResource("1_lquwl")
 
@@ -67,10 +59,6 @@ script = ExtResource("1_player")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=80330047]
 shape = SubResource("CapsuleShape3D_player")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Player" unique_id=376907187]
-mesh = SubResource("CapsuleMesh_player")
-surface_material_override/0 = SubResource("StandardMaterial3D_player")
 
 [node name="CameraPivot" type="Node3D" parent="Player" unique_id=1695958392]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)

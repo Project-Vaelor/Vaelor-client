@@ -7,13 +7,14 @@ extends CharacterBody3D
 @export var turn_speed: float = 12.0
 
 const MovementModel = preload("res://world/movement_model.gd")
+const AVATAR_SCRIPT := preload("res://player/character_avatar.gd")
 const MAX_PENDING := 4
 const RECONCILE_THRESHOLD := 0.15
 const TELEPORT_DISTANCE := 2.0
 
 @onready var _pivot: Node3D = $CameraPivot
-@onready var _mesh: MeshInstance3D = $MeshInstance3D
 
+var _avatar: Node3D
 var _world = null
 var _state := {"pos": Vector3.ZERO, "vel": Vector3.ZERO, "yaw": 0.0, "on_ground": false}
 var _prev_pos := Vector3.ZERO
@@ -25,6 +26,20 @@ var _jump_latch: bool = false
 var _enabled: bool = false
 var _controls_enabled: bool = true
 var _visual_offset := Vector3.ZERO
+
+func _ready() -> void:
+	_avatar = AVATAR_SCRIPT.new()
+	_avatar.setup_model("")
+	add_child(_avatar)
+	var own = GameState.players.get(GameState.player_id)
+	var level := 1
+	if own != null:
+		level = int(own.get("access_level", 1))
+	var label := GameFlow.character_name
+	if label == "":
+		label = GameState.username
+	if label != "":
+		_avatar.add_nameplate(label, AVATAR_SCRIPT.color_for_access_level(level), 1.25)
 
 func set_controls_enabled(value: bool) -> void:
 	_controls_enabled = value
@@ -116,8 +131,10 @@ func _process(delta: float) -> void:
 	var rendered: Vector3 = (_prev_pos as Vector3).lerp(_state.pos, alpha) + _visual_offset
 	_visual_offset = _visual_offset.lerp(Vector3.ZERO, clampf(14.0 * delta, 0.0, 1.0))
 	global_position = rendered
-	if _mesh:
-		_mesh.rotation.y = lerp_angle(_prev_yaw, float(_state.yaw), alpha)
+	if _avatar:
+		var vel: Vector3 = _state.vel
+		var speed := Vector2(vel.x, vel.z).length()
+		_avatar.set_motion(lerp_angle(_prev_yaw, float(_state.yaw), alpha), speed)
 
 func apply_server_state(ent: Dictionary) -> void:
 	if not _enabled:

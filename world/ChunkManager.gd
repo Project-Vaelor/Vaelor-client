@@ -9,6 +9,7 @@ const MISSING_RETRY_MS := 30_000
 const ERROR_RETRY_BASE_MS := 1_000
 const ERROR_RETRY_MAX_MS := 30_000
 const RETRY_POLL_SEC := 0.25
+const INACTIVE_OBJECT_TRANSPARENCY := 0.7
 
 signal failures_changed
 
@@ -19,6 +20,17 @@ var _attempt_counts := {}
 var _wanted := {}
 var _next_attempt_id := 0
 var _retry_elapsed := 0.0
+var _object_nodes := {}
+var _cell_object_ids := {}
+var _object_known_active := {}
+
+func _ready() -> void:
+	if not GameState.entities_changed.is_connected(_on_entities_changed):
+		GameState.entities_changed.connect(_on_entities_changed)
+	if not GameState.state_reset.is_connected(_on_state_reset):
+		GameState.state_reset.connect(_on_state_reset)
+	if not EventBus.interact_success.is_connected(_on_interact_success):
+		EventBus.interact_success.connect(_on_interact_success)
 
 func loaded_cells() -> Array:
 	return _cells.keys()
@@ -99,6 +111,11 @@ func load_cell(cell: Vector2i, force: bool = false) -> void:
 		_loading[cell]["request"] = request_id
 
 func unload_cell(cell: Vector2i) -> void:
+	if _cell_object_ids.has(cell):
+		for object_id in _cell_object_ids[cell]:
+			_object_nodes.erase(object_id)
+			_object_known_active.erase(object_id)
+		_cell_object_ids.erase(cell)
 	var changed := false
 	if _loading.has(cell):
 		var info: Dictionary = _loading[cell]
@@ -187,6 +204,105 @@ func _exit_tree() -> void:
 		if request_id != 0:
 			ApiClient.cancel_chunk_request(request_id)
 	_loading.clear()
+	if GameState.entities_changed.is_connected(_on_entities_changed):
+		GameState.entities_changed.disconnect(_on_entities_changed)
+	if GameState.state_reset.is_connected(_on_state_reset):
+		GameState.state_reset.disconnect(_on_state_reset)
+	if EventBus.interact_success.is_connected(_on_interact_success):
+		EventBus.interact_success.disconnect(_on_interact_success)
+
+func _on_entities_changed() -> void:
+	apply_object_states()
+
+func _on_state_reset() -> void:
+	_object_known_active.clear()
+
+func object_node(object_id: String) -> Node3D:
+	var node = _object_nodes.get(object_id)
+	if node != null and is_instance_valid(node):
+		return node as Node3D
+	return null
+
+## Синхронизирует визуальное и физическое состояние объектов с GameState.
+func apply_object_states() -> void:
+	for object_id in _object_nodes.keys():
+		var node = _object_nodes[object_id]
+		if node == null or not is_instance_valid(node):
+			_object_nodes.erase(object_id)
+			continue
+		var default_active := bool(node.get_meta("default_active", true))
+		_apply_object_filters(node, object_id, default_active)
+
+func _object_is_active(object_id: String, default_active: bool) -> bool:
+	if GameState.objects.has(object_id):
+		var state = GameState.objects[object_id]
+		var active := true
+		if typeof(state) == TYPE_DICTIONARY:
+			active = bool(state.get("active", true))
+		_object_known_active[object_id] = active
+		return active
+	if _object_known_active.has(object_id):
+		return bool(_object_known_active[object_id])
+	return default_active
+
+func _apply_object_filters(node: Node3D, object_id: String, default_active: bool) -> void:
+	var active := _object_is_active(object_id, default_active)
+	node.set_meta("object_id", object_id)
+	node.set_meta("object_active", active)
+	_set_object_collisions(node, active)
+	_set_object_visual_active(node, active)
+
+func _prepare_object_collisions(node: Node) -> void:
+	if node is CollisionObject3D:
+		if not node.has_meta("object_layer"):
+			node.set_meta("object_layer", node.collision_layer | 2)
+			node.set_meta("object_mask", node.collision_mask)
+	for child in node.get_children():
+		_prepare_object_collisions(child)
+
+func _set_object_collisions(node: Node, active: bool) -> void:
+	if node is CollisionObject3D:
+		if active:
+			node.collision_layer = int(node.get_meta("object_layer", node.collision_layer))
+			node.collision_mask = int(node.get_meta("object_mask", node.collision_mask))
+		else:
+			node.collision_layer = 0
+			node.collision_mask = 0
+	for child in node.get_children():
+		_set_object_collisions(child, active)
+
+func _set_object_visual_active(node: Node, active: bool) -> void:
+	if node is GeometryInstance3D:
+		node.transparency = 0.0 if active else INACTIVE_OBJECT_TRANSPARENCY
+	if node is Light3D:
+		node.visible = active
+	if node is GPUParticles3D:
+		node.emitting = active
+	for child in node.get_children():
+		_set_object_visual_active(child, active)
+
+func _on_interact_success(payload: Dictionary) -> void:
+	var object_id := str(payload.get("object_id", ""))
+	if object_id == "":
+		return
+	apply_object_states()
+	var node := object_node(object_id)
+	if node == null or not node.is_inside_tree():
+		return
+	_spawn_feedback_light(node.global_position)
+
+func _spawn_feedback_light(pos: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.86, 0.45)
+	light.light_energy = 2.5
+	light.omni_range = 4.0
+	light.position = pos + Vector3(0.0, 0.8, 0.0)
+	add_child(light)
+	var tween := create_tween()
+	tween.tween_property(light, "light_energy", 0.0, 0.45)
+	tween.tween_callback(light.queue_free)
 
 func _validate_chunk(raw) -> bool:
 	if typeof(raw) != TYPE_DICTIONARY:
@@ -226,10 +342,11 @@ func _build_cell(cell: Vector2i, raw: Dictionary) -> void:
 	var items: Array = []
 	items.append_array(_as_array(raw.get("props")))
 	items.append_array(_as_array(raw.get("objects")))
+	_cell_object_ids[cell] = []
 	for item in items:
 		for col in _as_array(item.get("colliders")):
 			colliders.append(_parse_collider(col))
-		_spawn_prop(item, root)
+		_spawn_prop(item, root, cell)
 
 	_cells[cell] = {"terrain": terrain, "colliders": colliders, "node": root}
 
@@ -327,7 +444,7 @@ func _parse_collider(raw: Dictionary) -> Dictionary:
 		out["height"] = float(raw.get("height", 1.0))
 	return out
 
-func _spawn_prop(item: Dictionary, root: Node3D) -> void:
+func _spawn_prop(item: Dictionary, root: Node3D, cell: Vector2i) -> void:
 	var scene_path := str(item.get("scene", ""))
 	if scene_path == "" or not ResourceLoader.exists(scene_path):
 		push_warning("Нет сцены пропа: %s" % scene_path)
@@ -343,11 +460,19 @@ func _spawn_prop(item: Dictionary, root: Node3D) -> void:
 	var rot: Array = item.get("rot", [0, 0, 0])
 	inst.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
 	inst.rotation = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
-	if item.has("id"):
-		inst.set_meta("object_id", str(item["id"]))
-		if inst is CollisionObject3D:
-			inst.collision_layer = inst.collision_layer | 2
 	root.add_child(inst)
+
+	if item.has("id"):
+		var object_id := str(item["id"])
+		var default_active := bool(item.get("active", true))
+		inst.set_meta("object_id", object_id)
+		inst.set_meta("default_active", default_active)
+		_prepare_object_collisions(inst)
+		_object_nodes[object_id] = inst
+		if not _cell_object_ids.has(cell):
+			_cell_object_ids[cell] = []
+		_cell_object_ids[cell].append(object_id)
+		_apply_object_filters(inst, object_id, default_active)
 
 func _build_terrain(terrain: Dictionary, cell: Vector2i, root: Node3D) -> void:
 	var mat := StandardMaterial3D.new()
