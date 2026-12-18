@@ -6,12 +6,12 @@ const MAX_USERNAME_LENGTH := 64
 const ROLE_LABELS := {
 	"player": "Игрок",
 	"moderator": "Модератор",
-	"gm": "GM",
+	"observer": "Наблюдатель",
 }
 const ROLE_COLORS := {
 	"player": "#d8e0ea",
 	"moderator": "#73b8ff",
-	"gm": "#ffd166",
+	"observer": "#ffd166",
 }
 
 @onready var label = $MarginContainer/VBoxContainer/Label
